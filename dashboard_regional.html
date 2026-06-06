@@ -371,6 +371,17 @@
             return isNaN(v) ? null : v;
         }
 
+        // Remove zeros do início e do fim da série (meses sem medição ou sem dados ainda).
+        // Zeros no meio da série são preservados pois podem ser valores legítimos.
+        function trimLeadingTrailingZeros(arr, getValue) {
+            const get = getValue || (v => v);
+            let start = 0;
+            while (start < arr.length && get(arr[start]) === 0) start++;
+            let end = arr.length - 1;
+            while (end >= start && get(arr[end]) === 0) end--;
+            return start <= end ? arr.slice(start, end + 1) : [];
+        }
+
         // Format value based on indicator type - ONLY % for Cobertura APS and Cobertura vacinal
         function formatValue(val, indicator) {
             if (val === null || val === undefined || (typeof val === 'number' && isNaN(val))) return '-';
@@ -855,22 +866,25 @@
             });
 
             // Série regional: usa a linha REGIONAL; fallback p/ média dos municípios
-            const periodPoints = periods.map(period => {
-                const [month, year] = period.split('/');
-                const regVal = getRegionalValue(indicator, month, year);
-                let val = regVal;
-                if (val === null) {
-                    const periodData = filteredData.filter(d => 
-                        d.Mês?.trim() === month && d.Ano === parseInt(year)
-                    );
-                    const values = periodData.map(d => parseVal(d[indicator])).filter(v => v !== null);
-                    val = values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : null;
-                }
-                return {
-                    label: period.substring(0, 3) + '/' + period.split('/')[1],
-                    avg: val
-                };
-            }).filter(p => p.avg !== null);
+            const periodPoints = trimLeadingTrailingZeros(
+                periods.map(period => {
+                    const [month, year] = period.split('/');
+                    const regVal = getRegionalValue(indicator, month, year);
+                    let val = regVal;
+                    if (val === null) {
+                        const periodData = filteredData.filter(d =>
+                            d.Mês?.trim() === month && d.Ano === parseInt(year)
+                        );
+                        const vals = periodData.map(d => parseVal(d[indicator])).filter(v => v !== null);
+                        val = vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+                    }
+                    return {
+                        label: period.substring(0, 3) + '/' + period.split('/')[1],
+                        avg: val
+                    };
+                }).filter(p => p.avg !== null),
+                p => p.avg
+            );
 
             const regionalAverages = periodPoints.map(p => p.avg);
             const n = regionalAverages.length;
@@ -1001,7 +1015,9 @@
                     return (monthOrder[a.Mês?.trim()] || 0) - (monthOrder[b.Mês?.trim()] || 0);
                 });
 
-                const values = munData.map(d => parseVal(d[indicator])).filter(v => v !== null);
+                const values = trimLeadingTrailingZeros(
+                    munData.map(d => parseVal(d[indicator])).filter(v => v !== null)
+                );
                 const n = values.length;
 
                 if (n < 2) {

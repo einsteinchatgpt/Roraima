@@ -283,6 +283,17 @@
             return isNaN(v) ? null : v;
         }
 
+        // Remove zeros do início e do fim da série (meses sem medição ou sem dados ainda).
+        // Zeros no meio da série são preservados pois podem ser valores legítimos.
+        function trimLeadingTrailingZeros(arr, getValue) {
+            const get = getValue || (v => v);
+            let start = 0;
+            while (start < arr.length && get(arr[start]) === 0) start++;
+            let end = arr.length - 1;
+            while (end >= start && get(arr[end]) === 0) end--;
+            return start <= end ? arr.slice(start, end + 1) : [];
+        }
+
         // Format value based on indicator type - ONLY % for Cobertura APS and Cobertura vacinal
         function formatValue(val, indicator) {
             if (val === null || val === undefined || (typeof val === 'number' && isNaN(val))) return '-';
@@ -407,11 +418,14 @@
         function updateCards(indicator) {
             const container = document.getElementById('cards-container');
             const filteredData = getFilteredData();
-            const values = filteredData.map(d => ({
-                value: parseVal(d[indicator]),
-                month: d.Mês?.trim(),
-                year: d.Ano
-            })).filter(d => d.value !== null);
+            const values = trimLeadingTrailingZeros(
+                filteredData.map(d => ({
+                    value: parseVal(d[indicator]),
+                    month: d.Mês?.trim(),
+                    year: d.Ano
+                })).filter(d => d.value !== null),
+                d => d.value
+            );
 
             if (values.length === 0) {
                 container.innerHTML = '<p style="color: var(--gray-600);">Sem dados disponíveis.</p>';
@@ -468,10 +482,13 @@
         function updateMainChart(indicator) {
             const ctx = document.getElementById('main-chart').getContext('2d');
             const filteredData = getFilteredData();
-            const chartData = filteredData.map(d => ({
-                label: `${d.Mês?.trim()?.substring(0, 3)}/${d.Ano}`,
-                value: parseVal(d[indicator])
-            })).filter(d => d.value !== null);
+            const chartData = trimLeadingTrailingZeros(
+                filteredData.map(d => ({
+                    label: `${d.Mês?.trim()?.substring(0, 3)}/${d.Ano}`,
+                    value: parseVal(d[indicator])
+                })).filter(d => d.value !== null),
+                d => d.value
+            );
 
             document.getElementById('chart-title').textContent = indicator;
             document.getElementById('chart-subtitle').textContent = 'Evolução mensal - Boa Vista';
@@ -538,10 +555,13 @@
             // Variation Chart
             const filteredData = getFilteredData();
             const variationCtx = document.getElementById('variation-chart').getContext('2d');
-            const points = filteredData.map(d => ({
-                label: `${d.Mês?.trim()?.substring(0, 3)}/${d.Ano}`,
-                value: parseVal(d[indicator])
-            })).filter(p => p.value !== null);
+            const points = trimLeadingTrailingZeros(
+                filteredData.map(d => ({
+                    label: `${d.Mês?.trim()?.substring(0, 3)}/${d.Ano}`,
+                    value: parseVal(d[indicator])
+                })).filter(p => p.value !== null),
+                p => p.value
+            );
             const values = points.map(p => p.value);
             const variations = values.slice(1).map((v, i) => v - values[i]);
             const labels = points.slice(1).map(p => p.label);
@@ -625,10 +645,13 @@
 
             const ctx = document.getElementById('prediction-chart').getContext('2d');
             const filteredData = getFilteredData();
-            const values = filteredData.map(d => ({
-                y: parseVal(d[indicator]),
-                label: `${d.Mês?.trim()?.substring(0, 3)}/${d.Ano}`
-            })).filter(p => p.y !== null).map((p, i) => ({ x: i, y: p.y, label: p.label }));
+            const values = trimLeadingTrailingZeros(
+                filteredData.map(d => ({
+                    y: parseVal(d[indicator]),
+                    label: `${d.Mês?.trim()?.substring(0, 3)}/${d.Ano}`
+                })).filter(p => p.y !== null),
+                p => p.y
+            ).map((p, i) => ({ x: i, y: p.y, label: p.label }));
 
             const n = values.length;
             if (n < 2) {
